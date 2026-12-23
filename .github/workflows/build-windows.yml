@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   test:
@@ -49,6 +50,17 @@ jobs:
         with:
           name: build-log
           path: build-output.txt
+      - name: Report first compiler errors as an issue
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $lines = Select-String -Path build-output.txt -Pattern '^error' |
+            Select-Object -First 25 | ForEach-Object { $_.Line }
+          if (-not $lines) { $lines = @("(no '^error' lines found in build-output.txt)") }
+          $body = "Windows build failed in run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (commit ${{ github.sha }}).`n`nFirst compiler errors:`n" + ($lines -join "`n")
+          gh issue create --title "CI build failure (run ${{ github.run_id }})" --body $body
       - name: Bundle Stockfish 19
         shell: pwsh
         run: ./scripts/download-stockfish.ps1 -DestinationDir ./dist

@@ -45,34 +45,36 @@ mod imp {
 
     static FOUND: Mutex<Vec<WindowInfo>> = Mutex::new(Vec::new());
 
-    unsafe extern "system" fn enum_cb(hwnd: HWND, _lparam: LPARAM) -> BOOL {
-        if IsWindowVisible(hwnd) == FALSE {
-            return TRUE;
-        }
-        let mut buffer = [0u16; 256];
-        let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
-        if len <= 0 {
-            return TRUE;
-        }
-        let title: String = String::from_utf16_lossy(&buffer[..len as usize]);
-        if title.trim().is_empty() {
-            return TRUE;
-        }
-        let mut rect = std::mem::zeroed::<RECT>();
-        if GetWindowRect(hwnd, &mut rect) == FALSE {
-            return TRUE;
-        }
-        if let Ok(mut found) = FOUND.lock() {
-            found.push(WindowInfo {
-                hwnd: hwnd as isize,
-                title,
-                rect: RectPx {
-                    x: rect.left,
-                    y: rect.top,
-                    width: (rect.right - rect.left).max(0) as u32,
-                    height: (rect.bottom - rect.top).max(0) as u32,
-                },
-            });
+    extern "system" fn enum_cb(hwnd: HWND, _lparam: LPARAM) -> BOOL {
+        unsafe {
+            if IsWindowVisible(hwnd) == FALSE {
+                return TRUE;
+            }
+            let mut buffer = [0u16; 256];
+            let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
+            if len <= 0 {
+                return TRUE;
+            }
+            let title: String = String::from_utf16_lossy(&buffer[..len as usize]);
+            if title.trim().is_empty() {
+                return TRUE;
+            }
+            let mut rect = std::mem::zeroed::<RECT>();
+            if GetWindowRect(hwnd, &mut rect) == FALSE {
+                return TRUE;
+            }
+            if let Ok(mut found) = FOUND.lock() {
+                found.push(WindowInfo {
+                    hwnd: hwnd as isize,
+                    title,
+                    rect: RectPx {
+                        x: rect.left,
+                        y: rect.top,
+                        width: (rect.right - rect.left).max(0) as u32,
+                        height: (rect.bottom - rect.top).max(0) as u32,
+                    },
+                });
+            }
         }
         TRUE
     }
