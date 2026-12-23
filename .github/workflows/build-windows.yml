@@ -31,6 +31,15 @@ jobs:
         with:
           name: test-log
           path: test-output.txt
+      - name: Report first errors as an issue
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk '/^error/{flag=1} flag{print; n++} flag && n>=14{flag=0; n=0}' test-output.txt | head -100 > errors.txt
+          if [ ! -s errors.txt ]; then echo "(no compiler errors; likely a test assertion failure - see test-output.txt)" > errors.txt; fi
+          gh issue create --title "CI test failure (run ${{ github.run_id }})" --body "$(cat errors.txt)"
 
   build-windows:
     name: Build Conquer.exe + Stockfish 19 (Windows)
