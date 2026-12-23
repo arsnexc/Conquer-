@@ -301,6 +301,10 @@ fn classify(
     if coverage >= 0.40 && top25 > 0.42 {
         return (Kind::Queen, 0.6);
     }
+    // Pawn: small silhouette with a narrow round head at the top.
+    if coverage < 0.42 && top15 < 0.22 {
+        return (Kind::Pawn, 0.55);
+    }
     // Bishop: pointed mitre — top is narrower than the body.
     if top15 < _mid15 * 0.75 && coverage >= 0.28 {
         return (Kind::Bishop, 0.5);
@@ -372,13 +376,13 @@ mod tests {
             }
         }
         // Black pawn on e2 (display row 6, col 4): dark filled disc.
-        draw_disc(&mut pixels, 450, 650, 32, [30, 30, 30]);
+        draw_disc(&mut pixels, 450, 650, 22, [30, 30, 30]);
         // White pawn on d4 (display row 4, col 3): light disc with dark rim.
-        draw_disc(&mut pixels, 350, 450, 32, [240, 240, 240]);
-        for dy in -32..=32i32 {
-            for dx in -32..=32i32 {
+        draw_disc(&mut pixels, 350, 450, 22, [240, 240, 240]);
+        for dy in -22..=22i32 {
+            for dx in -22..=22i32 {
                 let d2 = dx * dx + dy * dy;
-                if d2 <= 32 * 32 && d2 >= 25 * 25 {
+                if d2 <= 22 * 22 && d2 >= 17 * 17 {
                     let (x, y) = (350 + dx, 450 + dy);
                     pixels[y as usize * 800 + x as usize] = [40, 40, 40];
                 }
