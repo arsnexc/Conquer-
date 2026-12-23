@@ -131,7 +131,7 @@ impl ConquerApp {
         }
         let color_image =
             egui::ColorImage::from_rgba_unmultiplied([image.width, image.height], rgba);
-        self.preview = Some(ctx.load_texture("capture", color_image, egui::TextureOptions::Linear));
+        self.preview = Some(ctx.load_texture("capture", color_image, egui::TextureOptions { magnification: egui::TextureFilter::Linear, minification: egui::TextureFilter::Linear }));
     }
 
     fn detect_current(&mut self) {
@@ -255,7 +255,7 @@ impl ConquerApp {
 
     fn pointer_norm(&self, pointer: egui::Pos2) -> Option<(f32, f32)> {
         let rect = self.last_image_rect?;
-        if rect.is_inclusive(pointer) {
+        if rect_contains(rect, pointer) {
             Some((
                 ((pointer.x - rect.min.x) / rect.width()).clamp(0.0, 1.0),
                 ((pointer.y - rect.min.y) / rect.height()).clamp(0.0, 1.0),
@@ -304,18 +304,21 @@ impl ConquerApp {
             };
             let display_height = 460.0 * image.height as f32 / image.width as f32;
             let img_resp = ui.add(
-                egui::Image::new(texture)
+                egui::Image::new(egui::SizedTexture::from(texture))
                     .fit_to_exact_size(egui::vec2(460.0, display_height)),
             );
             self.last_image_rect = Some(img_resp.rect);
-            if img_resp.hovered() && ui.input(|i| i.pointer.button_pressed(egui::MouseButton::Primary)) {
-                if let Some(norm) = self.pointer_norm(ui.input(|i| i.pointer.position())) {
-                    self.drag_start = Some(norm);
+            if img_resp.hovered() && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary)) {
+                if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+                    if let Some(norm) = self.pointer_norm(pos) {
+                        self.drag_start = Some(norm);
+                    }
                 }
             }
-            if ui.input(|i| i.pointer.button_released(egui::MouseButton::Primary)) {
+            if ui.input(|i| i.pointer.button_released(egui::PointerButton::Primary)) {
                 if let Some(start) = self.drag_start.take() {
-                    if let Some(end) = self.pointer_norm(ui.input(|i| i.pointer.position())) {
+                    if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+                    if let Some(end) = self.pointer_norm(pos) {
                         let rect = BoardRect {
                             x: start.0.min(end.0),
                             y: start.1.min(end.1),
@@ -331,6 +334,7 @@ impl ConquerApp {
                                 rect.x, rect.y, rect.w, rect.h
                             ));
                         }
+                    }
                     }
                 }
             }
@@ -503,8 +507,8 @@ impl ConquerApp {
         }
 
         if resp.clicked() {
-            if let Some(pos) = ui.input(|i| i.pointer.position()) {
-                if rect.is_inclusive(pos) {
+            if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+                if rect_contains(rect, pos) {
                     let display_col = ((pos.x - rect.min.x) / cell) as usize;
                     let display_row = ((pos.y - rect.min.y) / cell) as usize;
                     if display_col < 8 && display_row < 8 {
@@ -716,6 +720,10 @@ impl ConquerApp {
         }
         ("eval —".to_string(), 0.5)
     }
+}
+
+fn rect_contains(rect: egui::Rect, pos: egui::Pos2) -> bool {
+    pos.x >= rect.min.x && pos.x < rect.max.x && pos.y >= rect.min.y && pos.y < rect.max.y
 }
 
 fn next_piece_state(current: Option<Piece>) -> Option<Piece> {

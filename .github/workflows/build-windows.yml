@@ -56,10 +56,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $lines = Select-String -Path build-output.txt -Pattern '^error' |
-            Select-Object -First 25 | ForEach-Object { $_.Line }
-          if (-not $lines) { $lines = @("(no '^error' lines found in build-output.txt)") }
-          $body = "Windows build failed in run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (commit ${{ github.sha }}).`n`nFirst compiler errors:`n" + ($lines -join "`n")
+          $all = Get-Content build-output.txt
+          $blocks = @()
+          for ($i = 0; $i -lt $all.Count -and $blocks.Count -lt 6; $i++) {
+            if ($all[$i] -match '^error') {
+              $blocks += ($all[$i..([Math]::Min($i + 14, $all.Count - 1))] -join "`n")
+            }
+          }
+          if (-not $blocks) { $blocks = @("(no '^error' lines found in build-output.txt)") }
+          $body = "Windows build failed in run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (commit ${{ github.sha }}).`n`nFirst compiler errors:`n" + ($blocks -join "`n`n---`n`n")
           gh issue create --title "CI build failure (run ${{ github.run_id }})" --body $body
       - name: Bundle Stockfish 19
         shell: pwsh
