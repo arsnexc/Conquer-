@@ -3,7 +3,7 @@
 A small Rust desktop app that watches the **Lichess game window on your
 screen** and tells you the **best move** using **Stockfish 19**.
 
-> No Lichess API, no browser extension, no account. Conquer screenshott​s
+> No Lichess API, no browser extension, no account. Conquer screenshots
 > the Lichess window, detects the board position from the pixels, and asks
 > Stockfish for the best move.
 
