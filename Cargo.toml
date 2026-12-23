@@ -1,0 +1,23 @@
+[package]
+name = "conquer"
+version = "0.1.0"
+edition = "2021"
+description = "Watch a Lichess game window on screen and get Stockfish 19's best move. No Lichess API."
+license = "MIT"
+
+[[bin]]
+name = "conquer"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.31"
+egui = "0.31"
+
+[target.'cfg(windows)'.dependencies]
+winapi = { version = "0.3.9", features = ["winuser", "wingdi", "winbase"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

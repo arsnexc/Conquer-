@@ -1,0 +1,58 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches:
+      - "main"
+      - "arena/**"
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Unit tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run tests
+        run: cargo test --verbose
+
+  build-windows:
+    name: Build Conquer.exe + Stockfish 19 (Windows)
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate Cargo.lock
+        run: cargo generate-lockfile
+      - name: Build release EXE
+        run: cargo build --release --locked --verbose
+      - name: Bundle Stockfish 19
+        shell: pwsh
+        run: ./scripts/download-stockfish.ps1 -DestinationDir ./dist
+      - name: Package release zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ./dist | Out-Null
+          Copy-Item -Path ./target/release/conquer.exe -Destination ./dist/Conquer.exe -Force
+          Copy-Item -Path ./README.md -Destination ./dist/README.md -Force
+          Compress-Archive -Path ./dist/* -DestinationPath ./Conquer-windows-x86_64.zip -Force
+          Get-ChildItem ./dist, ./Conquer-windows-x86_64.zip | Format-Table Name, Length
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Conquer-windows-x86_64
+          path: Conquer-windows-x86_64.zip
+          if-no-files-found: error
+      - name: Attach to GitHub Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Conquer-windows-x86_64.zip
