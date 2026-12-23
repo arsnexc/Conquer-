@@ -30,7 +30,7 @@ pub fn is_lichess_title(title: &str) -> bool {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use std::ffi::c_void;
+    use winapi::ctypes::c_void;
     use std::sync::Mutex;
     use winapi::shared::minwindef::{BOOL, FALSE, LPARAM, TRUE, UINT};
     use winapi::shared::windef::{HBITMAP, HWND, RECT};
@@ -117,7 +117,7 @@ mod imp {
             ReleaseDC(hwnd, hdc);
             return Err("CreateCompatibleBitmap failed".to_string());
         }
-        let old = SelectObject(mem_dc, bitmap);
+        let old = SelectObject(mem_dc, bitmap as *mut c_void);
         BitBlt(mem_dc, 0, 0, width, height, hdc, 0, 0, SRCCOPY);
 
         // Top-down 24bpp DIB: rows arrive in top-to-bottom order.
@@ -140,7 +140,7 @@ mod imp {
         );
 
         SelectObject(mem_dc, old);
-        DeleteObject(bitmap);
+        DeleteObject(bitmap as *mut c_void);
         DeleteDC(mem_dc);
         ReleaseDC(hwnd, hdc);
 
