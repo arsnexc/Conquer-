@@ -10,8 +10,8 @@ name = "conquer"
 path = "src/main.rs"
 
 [dependencies]
-eframe = "=0.29.1"
-egui = "=0.29.1"
+eframe = "=0.31.1"
+egui = "=0.31.1"
 
 [target.'cfg(windows)'.dependencies]
 winapi = { version = "0.3.9", features = ["winuser", "wingdi", "winbase"] }
