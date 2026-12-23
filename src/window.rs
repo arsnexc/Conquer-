@@ -33,7 +33,7 @@ mod imp {
     use std::ffi::c_void;
     use std::sync::Mutex;
     use winapi::shared::minwindef::{BOOL, FALSE, LPARAM, TRUE, UINT};
-    use winapi::shared::windef::{HBITMAP, HDC, HWND, RECT};
+    use winapi::shared::windef::{HBITMAP, HWND, RECT};
     use winapi::um::wingdi::{
         BitBlt, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
         DeleteDC, DeleteObject, GetDIBits, SelectObject, DIB_RGB_COLORS, SRCCOPY,

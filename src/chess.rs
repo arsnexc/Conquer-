@@ -342,7 +342,7 @@ impl Board {
                 out.push('/');
             }
         }
-        out.push(if self.turn.is_white() { " w " } else { " b " });
+        out.push_str(if self.turn.is_white() { " w " } else { " b " });
         let mut rights = String::new();
         if self.castling.white_kingside {
             rights.push('K');
@@ -594,8 +594,8 @@ impl Board {
                     }
                     // Castling: rights + empty squares. Attack checks happen in
                     // legal_moves().
-                    let home_rank = if piece.color.is_white() { 0 } else { 7 };
-                    if r == home_rank && f == 4 {
+                    let home_rank: u8 = if piece.color.is_white() { 0 } else { 7 };
+                    if r == home_rank as i32 && f == 4 {
                         let (ks_right, qs_right) = if piece.color.is_white() {
                             (self.castling.white_kingside, self.castling.white_queenside)
                         } else {
