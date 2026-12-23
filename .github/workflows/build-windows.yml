@@ -73,7 +73,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $all = Get-Content build-output.txt
+          $clean = ((Get-Content build-output.txt -Raw) -replace "\x1b\[[0-9;]*m", "")
+          $all = $clean -split "`r?`n"
           $blocks = @()
           for ($i = 0; $i -lt $all.Count -and $blocks.Count -lt 6; $i++) {
             if ($all[$i] -match '^error') {
