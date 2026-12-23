@@ -929,7 +929,13 @@ mod tests {
     #[test]
     fn promotion_san() {
         let board = Board::from_fen("8/P7/8/8/8/8/1k5K w - - 0 1").unwrap();
-        assert_eq!(board.move_to_san(board.find_move("a7a8q").unwrap()), "a8=Q");
+        let mv = board.find_move("a7a8q").unwrap_or_else(|| {
+            panic!(
+                "a7a8q not legal; legal moves: {:?}",
+                board.legal_moves().iter().map(Move::to_uci).collect::<Vec<_>>()
+            )
+        });
+        assert_eq!(board.move_to_san(mv), "a8=Q");
         assert_eq!(board.move_to_san(board.find_move("a7a8n").unwrap()), "a8=N");
     }
 
@@ -942,9 +948,10 @@ mod tests {
 
     #[test]
     fn checkmate_suffix() {
-        // Queen to h8 covers g8, g7 and h7: mate, not just check.
-        let board = Board::from_fen("7k/8/8/8/8/8/8/K6Q w - - 0 1").unwrap();
-        assert_eq!(board.move_to_san(board.find_move("h1h8").unwrap()), "Qh8#");
+        // Back-rank mate: Ra8 checks the king on g8; f8/h8 are covered by
+        // the rook and the king's own pawns block f7/g7/h7.
+        let board = Board::from_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1").unwrap();
+        assert_eq!(board.move_to_san(board.find_move("a1a8").unwrap()), "Ra8#");
     }
 
     #[test]
