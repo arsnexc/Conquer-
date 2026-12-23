@@ -92,6 +92,7 @@ mod imp {
     }
 
     pub fn capture_window(hwnd_value: isize) -> Result<ImageData, String> {
+        unsafe {
         let hwnd = hwnd_value as HWND;
         let mut client = std::mem::zeroed::<RECT>();
         if GetClientRect(hwnd, &mut client) == FALSE {
@@ -158,6 +159,7 @@ mod imp {
             }
         }
         Ok(ImageData::new(width as usize, height as usize, pixels))
+        }
     }
 }
 
