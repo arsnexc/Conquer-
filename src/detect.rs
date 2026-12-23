@@ -349,7 +349,7 @@ pub fn fen_from_detection(squares: &[DetectedSquare; 64], white_to_move: bool) -
             out.push('/');
         }
     }
-    out.push(if white_to_move { " w " } else { " b " });
+    out.push_str(if white_to_move { " w " } else { " b " });
     // Castling / en-passant cannot be read from a screenshot; assume none.
     // (The user can correct the FEN text field if castling still matters.)
     out.push_str("- - 0 1");

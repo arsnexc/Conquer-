@@ -54,6 +54,7 @@ impl ConquerApp {
         let selected_window = windows
             .iter()
             .position(|w| window::is_lichess_title(&w.title));
+        let initial_watch = settings.watch;
         Self {
             settings,
             windows,
@@ -71,7 +72,7 @@ impl ConquerApp {
             info: None,
             best: None,
             last_analyzed_fen: String::new(),
-            watch: settings.watch,
+            watch: initial_watch,
             last_watch: Instant::now(),
             status: "Pick the Lichess window, capture it, then drag a rectangle over the 8x8 board."
                 .to_string(),
