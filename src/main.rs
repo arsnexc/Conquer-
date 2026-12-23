@@ -1,6 +1,6 @@
 fn main() {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::new()
+        viewport: egui::ViewportBuilder::default()
             .with_inner_size([1080.0, 740.0])
             .with_min_inner_size([780.0, 580.0])
             .with_title("Conquer — Lichess Window Analyzer"),
