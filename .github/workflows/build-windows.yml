@@ -33,12 +33,18 @@ jobs:
           path: test-output.txt
       - name: Report first errors as an issue
         if: failure()
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { echo "=== failures ==="; grep -n -A 12 '^failures:' test-output.txt | head -80; echo; echo "=== panics ==="; grep -n -B 2 -A 6 'panicked' test-output.txt | head -80; echo; echo "=== tail ==="; tail -40 test-output.txt; } > errors.txt
-          gh issue create --title "CI test failure (run ${{ github.run_id }})" --body "$(cat errors.txt)"
+          {
+            echo "=== FAILED tests ==="; grep -n 'FAILED\|test result:' test-output.txt | head -30 || true
+            echo; echo "=== failures section ==="; grep -n -A 12 '^failures:' test-output.txt | head -80 || true
+            echo; echo "=== panics ==="; grep -n -B 2 -A 8 'panicked' test-output.txt | head -80 || true
+            echo; echo "=== tail ==="; tail -40 test-output.txt || true
+          } > errors.txt
+          gh issue create --title "CI test failure (run ${{ github.run_id }})" --body-file errors.txt
 
   build-windows:
     name: Build Conquer.exe + Stockfish 19 (Windows)
