@@ -38,11 +38,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sed -e 's/\x1b\[[0-9;]*m//g' test-output.txt > test-clean.txt || true
           {
-            echo "=== FAILED tests ==="; grep -n 'FAILED\|test result:' test-output.txt | head -30 || true
-            echo; echo "=== failures section ==="; grep -n -A 12 '^failures:' test-output.txt | head -80 || true
-            echo; echo "=== panics ==="; grep -n -B 2 -A 8 'panicked' test-output.txt | head -80 || true
-            echo; echo "=== tail ==="; tail -40 test-output.txt || true
+            echo "=== FAILED tests ==="; grep -n 'FAILED\|test result:' test-clean.txt | head -30 || true
+            echo; echo "=== compiler errors ==="; awk '/^error/{flag=1} flag{print; n++} flag && n>=14{flag=0; n=0}' test-clean.txt | head -120 || true
+            echo; echo "=== panics ==="; grep -n -B 2 -A 8 'panicked' test-clean.txt | head -80 || true
+            echo; echo "=== tail ==="; tail -20 test-clean.txt || true
           } > errors.txt
           gh issue create --title "CI test failure (run ${{ github.run_id }})" --body-file errors.txt
 

@@ -217,9 +217,11 @@ pub fn parse_info_line(line: &str) -> Option<InfoLine> {
                 i += 2;
             }
             "score" => {
+                // Note: `.parse().ok()?` here would infer the wrong target
+                // type (the field is Option<i32>), so parse explicitly.
                 match tokens.get(i + 1) {
-                    Some(&"cp") => info.score_cp = tokens.get(i + 2)?.parse().ok()?,
-                    Some(&"mate") => info.mate = tokens.get(i + 2)?.parse().ok()?,
+                    Some(&"cp") => info.score_cp = tokens.get(i + 2).and_then(|v| v.parse().ok()),
+                    Some(&"mate") => info.mate = tokens.get(i + 2).and_then(|v| v.parse().ok()),
                     _ => return None,
                 }
                 i += 3;
