@@ -8,18 +8,29 @@
 # The release archive is large (~80 MB) and contains a nested folder; this
 # script finds stockfish.exe wherever it landed and copies it out.
 # If the sf_19 tag is unavailable it falls back to the latest release.
+# Pass -Token (e.g. $env:GH_TOKEN in CI) to avoid anonymous API rate limits.
 
 param(
     [Parameter(Mandatory = $true)]
     [string]$DestinationDir,
 
-    [string]$Tag = "sf_19"
+    [string]$Tag = "sf_19",
+
+    [string]$Token = $env:GH_TOKEN
 )
 
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$headers = @{}
+if ($Token) {
+    $headers["Authorization"] = "Bearer $Token"
+    $headers["Accept"] = "application/vnd.github+json"
+    $headers["X-GitHub-Api-Version"] = "2022-11-28"
+}
 
 function Get-StockfishAssetUrl([string]$tag) {
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/official-stockfish/Stockfish/releases/tags/$tag"
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/official-stockfish/Stockfish/releases/tags/$tag" -Headers $headers
     $asset = $release.assets |
         Where-Object { $_.name -like "stockfish-windows-x86-64-universal.zip" } |
         Select-Object -First 1
@@ -33,7 +44,7 @@ try {
     $url = Get-StockfishAssetUrl $Tag
 } catch {
     Write-Warning "Could not fetch release '$Tag' ($($_.Exception.Message)); falling back to the latest Stockfish release."
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/official-stockfish/Stockfish/releases/latest"
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/official-stockfish/Stockfish/releases/latest" -Headers $headers
     $asset = $release.assets |
         Where-Object { $_.name -like "stockfish-windows-x86-64-universal.zip" } |
         Select-Object -First 1
@@ -43,7 +54,11 @@ try {
 
 Write-Host "Downloading Stockfish from $url"
 $zipPath = Join-Path $env:TEMP "stockfish-windows-x86-64-universal.zip"
-Invoke-WebRequest -Uri $url -OutFile $zipPath
+# curl.exe is more reliable than Invoke-WebRequest for large files on runners.
+& curl.exe -L --fail --retry 3 -o $zipPath $url
+if ($LASTEXITCODE -ne 0) {
+    throw "curl.exe failed to download Stockfish (exit code $LASTEXITCODE)"
+}
 
 $extractDir = Join-Path $env:TEMP "stockfish-extract"
 if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
