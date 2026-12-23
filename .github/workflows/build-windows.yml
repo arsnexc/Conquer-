@@ -45,7 +45,7 @@ jobs:
             echo; echo "=== panics ==="; grep -n -B 2 -A 8 'panicked' test-clean.txt | head -80 || true
             echo; echo "=== tail ==="; tail -20 test-clean.txt || true
           } > errors.txt
-          gh issue create --title "CI test failure (run ${{ github.run_id }})" --body-file errors.txt
+          gh issue create --title "CI test failure (run ${{ github.run_id }})" --body "$(cat errors.txt)"
 
   build-windows:
     name: Build Conquer.exe + Stockfish 19 (Windows)
