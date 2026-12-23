@@ -37,8 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          awk '/^error/{flag=1} flag{print; n++} flag && n>=14{flag=0; n=0}' test-output.txt | head -100 > errors.txt
-          if [ ! -s errors.txt ]; then echo "(no compiler errors; likely a test assertion failure - see test-output.txt)" > errors.txt; fi
+          { echo "=== failures ==="; grep -n -A 12 '^failures:' test-output.txt | head -80; echo; echo "=== panics ==="; grep -n -B 2 -A 6 'panicked' test-output.txt | head -80; echo; echo "=== tail ==="; tail -40 test-output.txt; } > errors.txt
           gh issue create --title "CI test failure (run ${{ github.run_id }})" --body "$(cat errors.txt)"
 
   build-windows:
