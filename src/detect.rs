@@ -435,10 +435,29 @@ mod tests {
 
     #[test]
     fn detection_fen_is_parseable() {
-        let image = synthetic_board_with_discs();
-        let detected = detect_board(&image, BoardRect::default(), true);
+        // Build a detection result by hand (the synthetic image has no
+        // kings, and a valid FEN needs exactly one king per colour).
+        let mut detected = [DetectedSquare::empty(); 64];
+        detected[crate::chess::make_square(4, 0) as usize] = DetectedSquare {
+            piece: Some(Piece { color: Color::White, kind: Kind::King }),
+            confidence: 1.0,
+        };
+        detected[crate::chess::make_square(4, 7) as usize] = DetectedSquare {
+            piece: Some(Piece { color: Color::Black, kind: Kind::King }),
+            confidence: 1.0,
+        };
+        detected[crate::chess::make_square(4, 1) as usize] = DetectedSquare {
+            piece: Some(Piece { color: Color::Black, kind: Kind::Pawn }),
+            confidence: 1.0,
+        };
+        detected[crate::chess::make_square(3, 3) as usize] = DetectedSquare {
+            piece: Some(Piece { color: Color::White, kind: Kind::Pawn }),
+            confidence: 1.0,
+        };
         let fen = fen_from_detection(&detected, true);
-        assert!(Board::from_fen(&fen).is_ok(), "detected FEN invalid: {fen}");
+        let board = Board::from_fen(&fen).unwrap_or_else(|e| panic!("detected FEN invalid: {fen} ({e})"));
+        assert_eq!(board.to_fen(), fen);
+        assert_eq!(board.piece_at(27), Some(Piece { color: Color::White, kind: Kind::Pawn }));
     }
 
     #[test]
