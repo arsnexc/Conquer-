@@ -131,7 +131,7 @@ pub fn detect_board(
     let ph = ((rect.h * image.height as f32).round() as usize).max(8);
     let cell_w = pw / 8;
     let cell_h = ph / 8;
-    if cell_w == 0 || cell_h == 0 {
+    if cell_w < 12 || cell_h < 12 {
         return out;
     }
     for display_row in 0..8 {

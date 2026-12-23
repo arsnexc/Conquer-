@@ -237,7 +237,7 @@ pub fn parse_info_line(line: &str) -> Option<InfoLine> {
                 i += 2;
             }
             "pv" => {
-                info.pv = tokens[i + 1..].to_vec();
+                info.pv = tokens[i + 1..].iter().map(|t| t.to_string()).collect();
                 break;
             }
             _ => i += 1,

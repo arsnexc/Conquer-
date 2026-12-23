@@ -35,7 +35,7 @@ pub fn settings_path() -> PathBuf {
         .join("conquer-settings.txt")
 }
 
-fn get<'a>(lines: &[(&str, &str)], key: &str) -> Option<&'a str> {
+fn get<'a>(lines: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
     lines.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
 }
 

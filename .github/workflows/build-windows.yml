@@ -33,7 +33,16 @@ jobs:
       - name: Generate Cargo.lock
         run: cargo generate-lockfile
       - name: Build release EXE
-        run: cargo build --release --locked --verbose
+        shell: pwsh
+        run: |
+          & cargo build --release --locked --verbose 2>&1 | Tee-Object -FilePath build-output.txt
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-output.txt
       - name: Bundle Stockfish 19
         shell: pwsh
         run: ./scripts/download-stockfish.ps1 -DestinationDir ./dist
