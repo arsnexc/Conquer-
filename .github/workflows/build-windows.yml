@@ -90,7 +90,14 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/download-stockfish.ps1 -DestinationDir ./dist -Token $env:GH_TOKEN
+        run: |
+          try {
+            ./scripts/download-stockfish.ps1 -DestinationDir ./dist -Token $env:GH_TOKEN
+          } catch {
+            Write-Host "::error::Bundle Stockfish 19 failed: $($_.Exception.Message)"
+            Write-Host "::error::Script stack: $($_.ScriptStackTrace)"
+            throw
+          }
       - name: Package release zip
         shell: pwsh
         run: |
