@@ -65,9 +65,19 @@ if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
 New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
 Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
 
-$engine = Get-ChildItem -Path $extractDir -Recurse -Filter "stockfish.exe" |
+# Stockfish universal builds have shipped the binary under a few different
+# names (stockfish.exe, stockfish-*-win-x86-64-*.exe, ...). Prefer anything
+# whose name contains "stockfish", fall back to the only .exe in the archive.
+Write-Host "Extracted files:"
+Get-ChildItem -Path $extractDir -Recurse -File | ForEach-Object { Write-Host "  $($_.FullName) ($($_.Length) bytes)" }
+$engine = Get-ChildItem -Path $extractDir -Recurse -File -Filter "*.exe" |
+    Where-Object { $_.Name -like "*stockfish*" } |
     Select-Object -First 1
-if (-not $engine) { throw "stockfish.exe not found inside the downloaded archive." }
+if (-not $engine) {
+    $allExes = Get-ChildItem -Path $extractDir -Recurse -File -Filter "*.exe"
+    if ($allExes.Count -eq 1) { $engine = $allExes[0] }
+}
+if (-not $engine) { throw "No stockfish .exe found inside the downloaded archive." }
 
 New-Item -ItemType Directory -Force -Path $DestinationDir | Out-Null
 $dest = Join-Path $DestinationDir "stockfish.exe"
