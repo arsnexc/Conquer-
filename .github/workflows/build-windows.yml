@@ -21,7 +21,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Run tests
-        run: cargo test --verbose
+        run: cargo test --verbose 2>&1 | tee test-output.txt
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log
+          path: test-output.txt
 
   build-windows:
     name: Build Conquer.exe + Stockfish 19 (Windows)
