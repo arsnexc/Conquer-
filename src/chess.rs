@@ -928,7 +928,7 @@ mod tests {
 
     #[test]
     fn promotion_san() {
-        let board = Board::from_fen("8/P7/8/8/8/8/1k5K w - - 0 1").unwrap();
+        let board = Board::from_fen("8/P7/8/8/8/8/1k5K/8 w - - 0 1").unwrap();
         let mv = board.find_move("a7a8q").unwrap_or_else(|| {
             panic!(
                 "a7a8q not legal; legal moves: {:?}",
