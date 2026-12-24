@@ -98,20 +98,29 @@ jobs:
             Write-Host "::error::Script stack: $($_.ScriptStackTrace)"
             throw
           }
-      - name: Package release zip
+      - name: Stage release files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path ./dist | Out-Null
           Copy-Item -Path ./target/release/conquer.exe -Destination ./dist/Conquer.exe -Force
           Copy-Item -Path ./README.md -Destination ./dist/README.md -Force
-          Compress-Archive -Path ./dist/* -DestinationPath ./Conquer-windows-x86_64.zip -Force
-          Get-ChildItem ./dist, ./Conquer-windows-x86_64.zip | Format-Table Name, Length
+          Get-ChildItem ./dist | Format-Table Name, Length
+      # Upload the files directly: upload-artifact zips them itself, so the
+      # downloaded artifact contains Conquer.exe / stockfish.exe / README.md
+      # at the top level instead of a zip-inside-a-zip.
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
         with:
           name: Conquer-windows-x86_64
-          path: Conquer-windows-x86_64.zip
+          path: |
+            dist/Conquer.exe
+            dist/stockfish.exe
+            dist/README.md
           if-no-files-found: error
+      - name: Zip for GitHub Release
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: Compress-Archive -Path ./dist/* -DestinationPath ./Conquer-windows-x86_64.zip -Force
       - name: Attach to GitHub Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
