@@ -620,9 +620,10 @@ mod tests {
                 }
             }
         }
-        // A few pieces as discs, so the board is not empty.
-        draw_disc(&mut pixels, 139, 662, 28, [30, 30, 30]);
-        draw_disc(&mut pixels, 498, 224, 28, [235, 235, 235]);
+        // A few pieces as discs, centred inside their cells (b1 and f7),
+        // so the board is not empty.
+        draw_disc(&mut pixels, 181, 706, 28, [30, 30, 30]);
+        draw_disc(&mut pixels, 531, 181, 28, [235, 235, 235]);
         ImageData::new(800, 800, pixels)
     }
 
