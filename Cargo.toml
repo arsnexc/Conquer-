@@ -2,7 +2,7 @@
 name = "conquer"
 version = "0.1.0"
 edition = "2021"
-description = "Watch a Lichess game window on screen and get Stockfish 19's best move. No Lichess API."
+description = "Watch a chess.com or Lichess game window on screen and get Stockfish 19's best move. No API."
 license = "MIT"
 
 [[bin]]

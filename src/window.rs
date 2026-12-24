@@ -27,6 +27,26 @@ pub fn is_lichess_title(title: &str) -> bool {
     title.to_ascii_lowercase().contains("lichess")
 }
 
+/// True for a chess.com browser tab, e.g. "Play Chess Online | Chess.com",
+/// "Chess.com - Play Chess Online", or the short `chess.co` form.
+pub fn is_chesscom_title(title: &str) -> bool {
+    let lower = title.to_ascii_lowercase();
+    lower.contains("chess.com") || lower.contains("chess.co")
+}
+
+/// Lower is picked first when auto-selecting a game window.
+/// chess.com ranks ahead of Lichess because the new scanner targets it,
+/// but both are supported by the same capture pipeline.
+pub fn site_priority(title: &str) -> u8 {
+    if is_chesscom_title(title) {
+        0
+    } else if is_lichess_title(title) {
+        1
+    } else {
+        2
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -86,8 +106,8 @@ mod imp {
             unsafe { EnumWindows(Some(enum_cb), 0) };
             std::mem::take(&mut *guard)
         };
-        // Lichess windows first, keeping the rest in discovery order.
-        found.sort_by_key(|w| if is_lichess_title(&w.title) { 0 } else { 1 });
+        // chess.com first, then Lichess, keeping the rest in discovery order.
+        found.sort_by_key(|w| site_priority(&w.title));
         found
     }
 
@@ -185,5 +205,16 @@ mod tests {
         assert!(is_lichess_title("lichess.org - Google Chrome"));
         assert!(is_lichess_title("Lichess • Play Chess Online"));
         assert!(!is_lichess_title("Stockfish GUI"));
+    }
+
+    #[test]
+    fn chesscom_title_detection_and_priority() {
+        assert!(is_chesscom_title("Play Chess Online | Chess.com - Google Chrome"));
+        assert!(is_chesscom_title("Chess.com - Play Chess Online"));
+        assert!(is_chesscom_title("chess.co - play"));
+        assert!(!is_chesscom_title("lichess.org - Google Chrome"));
+        assert_eq!(site_priority("Play Chess Online | Chess.com"), 0);
+        assert_eq!(site_priority("lichess.org"), 1);
+        assert_eq!(site_priority("Notepad"), 2);
     }
 }

@@ -155,6 +155,136 @@ pub fn detect_board(
     out
 }
 
+/// Flat board themes used by chess.com (and Lichess) as
+/// `(name, light square, dark square)` RGB pairs. The default chess.com
+/// board is the brown theme; the green/blue/purple sets are the common
+/// alternatives. Textured themes (wood, marble, …) are not auto-detectable
+/// and fall back to manual calibration.
+pub const BOARD_THEMES: &[(&str, [u8; 3], [u8; 3])] = &[
+    ("brown", [240, 217, 181], [181, 136, 99]),
+    ("green", [235, 236, 208], [115, 149, 82]),
+    ("blue", [222, 227, 230], [140, 162, 173]),
+    ("purple", [201, 199, 232], [133, 125, 184]),
+];
+
+fn rgb_distance(a: [u8; 3], b: [u8; 3]) -> f32 {
+    let dr = a[0] as f32 - b[0] as f32;
+    let dg = a[1] as f32 - b[1] as f32;
+    let db = a[2] as f32 - b[2] as f32;
+    (dr * dr + dg * dg + db * db).sqrt()
+}
+
+/// Try to locate an 8×8 board in a full window screenshot without any manual
+/// calibration, by finding the largest dense cluster of pixels matching one
+/// of the known flat board themes. Returns a normalised `BoardRect` (the
+/// board area, excluding any surrounding browser chrome / player cards).
+pub fn autodetect_board_rect(image: &ImageData) -> Option<BoardRect> {
+    let mut best: Option<(usize, BoardRect)> = None;
+    for &(_name, light, dark) in BOARD_THEMES {
+        if let Some((area, rect)) = theme_board_rect(image, light, dark) {
+            if best.map_or(true, |(best_area, _)| area > best_area) {
+                best = Some((area, rect));
+            }
+        }
+    }
+    best.map(|(_, rect)| rect)
+}
+
+fn theme_board_rect(
+    image: &ImageData,
+    light: [u8; 3],
+    dark: [u8; 3],
+) -> Option<(usize, BoardRect)> {
+    const STEP: usize = 4;
+    let cols = image.width / STEP;
+    let rows = image.height / STEP;
+    if cols < 20 || rows < 20 {
+        return None;
+    }
+    // Coarse occupancy map: a coarse cell counts if its centre pixel matches
+    // either square colour.
+    let mut occ = vec![false; cols * rows];
+    for gy in 0..rows {
+        for gx in 0..cols {
+            let p = image.pixel(gx * STEP + STEP / 2, gy * STEP + STEP / 2);
+            occ[gy * cols + gx] =
+                rgb_distance(p, light) <= 30.0 || rgb_distance(p, dark) <= 30.0;
+        }
+    }
+    // Largest 4-connected component of square-coloured cells.
+    let mut visited = vec![false; cols * rows];
+    let mut best: Option<(usize, usize, usize, usize, usize)> = None; // count, min_gx, min_gy, max_gx, max_gy
+    let mut stack: Vec<usize> = Vec::new();
+    for start in 0..occ.len() {
+        if !occ[start] || visited[start] {
+            continue;
+        }
+        visited[start] = true;
+        stack.clear();
+        stack.push(start);
+        let mut count = 0usize;
+        let mut min_gx = usize::MAX;
+        let mut min_gy = usize::MAX;
+        let mut max_gx = 0usize;
+        let mut max_gy = 0usize;
+        while let Some(idx) = stack.pop() {
+            count += 1;
+            let (gx, gy) = (idx % cols, idx / cols);
+            min_gx = min_gx.min(gx);
+            min_gy = min_gy.min(gy);
+            max_gx = max_gx.max(gx);
+            max_gy = max_gy.max(gy);
+            let neighbours = [
+                (gx.checked_add(1), Some(gy)),
+                (gx.checked_sub(1), Some(gy)),
+                (Some(gx), gy.checked_add(1)),
+                (Some(gx), gy.checked_sub(1)),
+            ];
+            for (nx, ny) in neighbours {
+                if let (Some(nx), Some(ny)) = (nx, ny) {
+                    if nx < cols && ny < rows {
+                        let nidx = ny * cols + nx;
+                        if occ[nidx] && !visited[nidx] {
+                            visited[nidx] = true;
+                            stack.push(nidx);
+                        }
+                    }
+                }
+            }
+        }
+        if best.map_or(true, |(best_count, ..)| count > best_count) {
+            best = Some((count, min_gx, min_gy, max_gx, max_gy));
+        }
+    }
+    let (count, min_gx, min_gy, max_gx, max_gy) = best?;
+    let px = min_gx * STEP;
+    let py = min_gy * STEP;
+    let pw = (max_gx + 1) * STEP - px;
+    let ph = (max_gy + 1) * STEP - py;
+    if pw < 140 || ph < 140 {
+        return None;
+    }
+    let aspect = pw as f32 / ph as f32;
+    if !(0.85..=1.18).contains(&aspect) {
+        return None;
+    }
+    // The board block should be mostly square-coloured (pieces and
+    // coordinates interrupt it, but never below a quarter of the area).
+    let density = count as f32 / ((pw / STEP) * (ph / STEP)) as f32;
+    if density < 0.25 {
+        return None;
+    }
+    Some((
+        count,
+        BoardRect {
+            x: px as f32 / image.width as f32,
+            y: py as f32 / image.height as f32,
+            w: pw as f32 / image.width as f32,
+            h: ph as f32 / image.height as f32,
+        },
+    ))
+}
+
 fn detect_square(image: &ImageData, x0: usize, y0: usize, w: usize, h: usize) -> DetectedSquare {
     // Inset away from square borders/coordinates so only the square interior
     // (and the piece on it) is analysed.
@@ -458,6 +588,63 @@ mod tests {
         let board = Board::from_fen(&fen).unwrap_or_else(|e| panic!("detected FEN invalid: {fen} ({e})"));
         assert_eq!(board.to_fen(), fen);
         assert_eq!(board.piece_at(27), Some(Piece { color: Color::White, kind: Kind::Pawn }));
+    }
+
+    /// A chess.com-style screenshot: dark page background, a brown frame,
+    /// and an 8x8 board in the default brown theme (90 px squares).
+    fn chesscom_screenshot() -> ImageData {
+        let mut pixels = vec![[46u8, 46, 46]; 800 * 800];
+        // Board frame (dark wood) from 40..760.
+        for y in 40..760 {
+            for x in 40..760 {
+                pixels[y * 800 + x] = [101, 67, 33];
+            }
+        }
+        // Squares from 50..750 (700 px, 87.5 px per square -> use 87/88 mix
+        // by rounding cell boundaries).
+        for row in 0..8 {
+            for col in 0..8 {
+                let x0 = 50 + col * 700 / 8;
+                let x1 = 50 + (col + 1) * 700 / 8;
+                let y0 = 50 + row * 700 / 8;
+                let y1 = 50 + (row + 1) * 700 / 8;
+                let colour = if (row + col) % 2 == 0 {
+                    [240u8, 217, 181]
+                } else {
+                    [181, 136, 99]
+                };
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        pixels[y * 800 + x] = colour;
+                    }
+                }
+            }
+        }
+        // A few pieces as discs, so the board is not empty.
+        draw_disc(&mut pixels, 139, 662, 28, [30, 30, 30]);
+        draw_disc(&mut pixels, 498, 224, 28, [235, 235, 235]);
+        ImageData::new(800, 800, pixels)
+    }
+
+    #[test]
+    fn autodetect_finds_chesscom_brown_board() {
+        let image = chesscom_screenshot();
+        let rect = autodetect_board_rect(&image)
+            .expect("should find the brown chess.com board");
+        // Squares span 50..750 px of an 800 px image.
+        assert!((rect.x - 50.0 / 800.0).abs() < 0.04, "rect.x = {}", rect.x);
+        assert!((rect.y - 50.0 / 800.0).abs() < 0.04, "rect.y = {}", rect.y);
+        assert!((rect.w - 700.0 / 800.0).abs() < 0.04, "rect.w = {}", rect.w);
+        assert!((rect.h - 700.0 / 800.0).abs() < 0.04, "rect.h = {}", rect.h);
+        // And the detected rect actually yields a usable detection.
+        let detected = detect_board(&image, rect, true);
+        assert_eq!(detected[0].piece, None); // a1 is empty in this fixture
+    }
+
+    #[test]
+    fn autodetect_returns_none_without_a_board() {
+        let image = ImageData::new(400, 400, vec![[40u8, 40, 40]; 400 * 400]);
+        assert!(autodetect_board_rect(&image).is_none());
     }
 
     #[test]

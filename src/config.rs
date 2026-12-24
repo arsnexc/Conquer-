@@ -13,6 +13,11 @@ pub struct Settings {
     pub white_to_move: bool,
     pub board_rect: Option<BoardRect>,
     pub watch: bool,
+    /// Real-time scanner: capture interval while watching (milliseconds).
+    pub scan_interval_ms: u32,
+    /// Real-time scanner: how many consecutive identical detections must
+    /// agree before a position is committed (debounces piece animation).
+    pub stable_frames: u32,
 }
 
 impl Default for Settings {
@@ -23,6 +28,8 @@ impl Default for Settings {
             white_to_move: true,
             board_rect: None,
             watch: false,
+            scan_interval_ms: 600,
+            stable_frames: 2,
         }
     }
 }
@@ -77,6 +84,12 @@ pub fn load() -> Settings {
     if let Some(v) = get(&parsed, "watch") {
         settings.watch = v == "true";
     }
+    if let Some(v) = get(&parsed, "scan_interval_ms") {
+        settings.scan_interval_ms = v.parse().unwrap_or(600).clamp(200, 5000);
+    }
+    if let Some(v) = get(&parsed, "stable_frames") {
+        settings.stable_frames = v.parse().unwrap_or(2).clamp(1, 6);
+    }
     if let (Some(x), Some(y), Some(w), Some(h)) = (
         get(&parsed, "board_x").and_then(|v| v.parse::<f32>().ok()),
         get(&parsed, "board_y").and_then(|v| v.parse::<f32>().ok()),
@@ -94,7 +107,7 @@ pub fn load() -> Settings {
 pub fn save(settings: &Settings) -> Result<(), String> {
     let rect = settings.board_rect;
     let text = format!(
-        "engine_path={}\ndepth={}\nmovetime_ms={}\nthreads={}\nhash_mb={}\nwhite_at_bottom={}\nwhite_to_move={}\nwatch={}\nboard_x={}\nboard_y={}\nboard_w={}\nboard_h={}\n",
+        "engine_path={}\ndepth={}\nmovetime_ms={}\nthreads={}\nhash_mb={}\nwhite_at_bottom={}\nwhite_to_move={}\nwatch={}\nscan_interval_ms={}\nstable_frames={}\nboard_x={}\nboard_y={}\nboard_w={}\nboard_h={}\n",
         settings.engine.path,
         settings.engine.depth,
         settings.engine.movetime_ms,
@@ -103,6 +116,8 @@ pub fn save(settings: &Settings) -> Result<(), String> {
         settings.white_at_bottom,
         settings.white_to_move,
         settings.watch,
+        settings.scan_interval_ms,
+        settings.stable_frames,
         rect.map(|r| r.x).unwrap_or(0.0),
         rect.map(|r| r.y).unwrap_or(0.0),
         rect.map(|r| r.w).unwrap_or(0.0),

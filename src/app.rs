@@ -1,5 +1,6 @@
-//! egui front-end: pick the Lichess window, calibrate the board rectangle,
-//! watch the position, and read Stockfish's best move.
+//! egui front-end: pick a chess.com (or Lichess) browser window, calibrate
+//! the board rectangle, watch the position in real time, and read
+//! Stockfish's best move.
 
 use crate::chess::{self, Board, Color, Kind, Piece};
 use crate::config::{self, Settings};
@@ -40,6 +41,13 @@ pub struct ConquerApp {
     last_analyzed_fen: String,
     watch: bool,
     last_watch: Instant,
+    /// Real-time scanner state: the detection currently being stabilised.
+    scan_candidate: String,
+    candidate_count: u32,
+    last_scan: Instant,
+    scan_count: u64,
+    /// Last position that survived the stability check.
+    last_committed_fen: String,
     status: String,
     log: Vec<String>,
 }
@@ -51,9 +59,12 @@ impl ConquerApp {
             settings.engine.path = config::default_engine_path();
         }
         let windows = window::list_windows();
+        // Prefer a chess.com tab, then a Lichess tab.
         let selected_window = windows
             .iter()
-            .position(|w| window::is_lichess_title(&w.title));
+            .enumerate()
+            .min_by_key(|(_, w)| window::site_priority(&w.title))
+            .map(|(i, _)| i);
         let initial_watch = settings.watch;
         Self {
             settings,
@@ -74,7 +85,12 @@ impl ConquerApp {
             last_analyzed_fen: String::new(),
             watch: initial_watch,
             last_watch: Instant::now(),
-            status: "Pick the Lichess window, capture it, then drag a rectangle over the 8x8 board."
+            scan_candidate: String::new(),
+            candidate_count: 0,
+            last_scan: Instant::now(),
+            scan_count: 0,
+            last_committed_fen: String::new(),
+            status: "Pick the chess.com window, then Auto-calibrate — or drag a rectangle over the 8x8 board."
                 .to_string(),
             log: Vec::new(),
         }
@@ -96,11 +112,13 @@ impl ConquerApp {
         self.selected_window = self
             .windows
             .iter()
-            .position(|w| window::is_lichess_title(&w.title));
+            .enumerate()
+            .min_by_key(|(_, w)| window::site_priority(&w.title))
+            .map(|(i, _)| i);
         self.set_status(if self.windows.is_empty() {
             "No visible windows found."
         } else {
-            "Window list refreshed. Select the Lichess window."
+            "Window list refreshed. Select the chess.com window."
         });
     }
 
@@ -120,6 +138,42 @@ impl ConquerApp {
                 self.build_preview(ctx, &image);
                 self.capture = Some(image);
                 self.set_status("Window captured. Drag a rectangle over the board to calibrate.");
+            }
+            Err(e) => self.set_status(format!("Capture failed: {e}")),
+        }
+    }
+
+    /// Find the chess.com board in the selected window automatically
+    /// (flat brown/green/blue/purple themes) and calibrate from it.
+    fn autocalibrate(&mut self, ctx: &egui::Context) {
+        let Some(hwnd) = self.selected_hwnd() else {
+            self.set_status("Select a chess.com window first.");
+            return;
+        };
+        match window::capture_window(hwnd) {
+            Ok(image) => {
+                self.build_preview(ctx, &image);
+                self.capture = Some(image.clone());
+                match detect::autodetect_board_rect(&image) {
+                    Some(rect) => {
+                        self.settings.board_rect = Some(rect);
+                        self.detect_current();
+                        self.set_status(format!(
+                            "Auto-calibrated chess.com board (x={:.3} y={:.3} w={:.3} h={:.3}).",
+                            rect.x, rect.y, rect.w, rect.h
+                        ));
+                        self.log(format!(
+                            "auto-calibrated board rect x={:.3} y={:.3} w={:.3} h={:.3}",
+                            rect.x, rect.y, rect.w, rect.h
+                        ));
+                    }
+                    None => {
+                        self.set_status(
+                            "Auto-calibration could not find a flat-theme board. \
+                             Use the manual drag calibration (wood/marble themes are textured).",
+                        );
+                    }
+                }
             }
             Err(e) => self.set_status(format!("Capture failed: {e}")),
         }
@@ -228,29 +282,60 @@ impl ConquerApp {
         }
     }
 
+    /// Real-time scanner: capture on the configured interval, detect, and
+    /// only commit a position once the same detection repeats
+    /// `stable_frames` times (piece-move animations last ~200 ms, so a
+    /// single frame can catch a piece half-way between squares).
     fn watch_tick(&mut self, ctx: &egui::Context) {
         if !self.watch {
             return;
         }
-        ctx.request_repaint_after(Duration::from_millis(500));
-        if self.last_watch.elapsed() < Duration::from_secs(2) {
+        ctx.request_repaint_after(Duration::from_millis(250));
+        let interval = Duration::from_millis(self.settings.scan_interval_ms.max(200) as u64);
+        if self.last_watch.elapsed() < interval {
             return;
         }
         self.last_watch = Instant::now();
-        if self.settings.board_rect.is_none() || self.selected_hwnd().is_none() {
+        if self.settings.board_rect.is_none() {
             return;
         }
         let Some(hwnd) = self.selected_hwnd() else {
             return;
         };
-        if let Ok(image) = window::capture_window(hwnd) {
-            self.build_preview(ctx, &image);
-            self.capture = Some(image);
-            self.detect_current();
-            if !self.analyzing && self.fen != self.last_analyzed_fen {
-                let fen = self.fen.clone();
-                self.analyze_fen(fen);
-            }
+        let Ok(image) = window::capture_window(hwnd) else {
+            return;
+        };
+        self.build_preview(ctx, &image);
+        self.capture = Some(image);
+        self.scan_count += 1;
+        self.last_scan = Instant::now();
+        self.detect_current();
+        if self.fen.is_empty() || !self.has_detection {
+            return;
+        }
+        if self.fen == self.scan_candidate {
+            self.candidate_count += 1;
+        } else {
+            self.scan_candidate = self.fen.clone();
+            self.candidate_count = 1;
+        }
+        let stable = self.candidate_count >= self.settings.stable_frames.max(1);
+        if !stable || self.fen == self.last_committed_fen {
+            return;
+        }
+        // Commit the stable position. Infer whose turn it is from the move
+        // that connects the previous committed position to this one.
+        self.settings.white_to_move = infer_white_to_move(
+            &self.last_committed_fen,
+            &self.fen,
+            self.settings.white_to_move,
+        );
+        self.fen = detect::fen_from_detection(&self.detected, self.settings.white_to_move);
+        self.last_committed_fen = self.fen.clone();
+        self.set_status(format!("Scanned: {}", self.fen));
+        if !self.analyzing && self.fen != self.last_analyzed_fen {
+            let fen = self.fen.clone();
+            self.analyze_fen(fen);
         }
     }
 
@@ -294,9 +379,13 @@ impl ConquerApp {
         if ui.button("📸 Capture selected window").clicked() {
             self.capture_selected(ctx);
         }
+        if ui.button("🎯 Auto-calibrate (chess.com)").clicked() {
+            self.autocalibrate(ctx);
+        }
         ui.label(
-            "Then drag a rectangle on the preview over the 8×8 board (or use the \
-             calibration sliders below).",
+            "Auto-calibrate finds the board automatically on chess.com's flat \
+             themes (brown/green/blue/purple). Otherwise drag a rectangle on \
+             the preview over the 8×8 board (or use the calibration sliders).",
         );
 
         if let Some(texture) = self.preview.clone() {
@@ -602,7 +691,28 @@ impl ConquerApp {
                 16..=4096,
             ).step_by(16.0));
         });
-        ui.checkbox(&mut self.watch, "Watch window: re-capture every 2s and analyse when the position changes");
+        ui.checkbox(&mut self.watch, "Real-time scan: capture the window and analyse when the position changes");
+        ui.horizontal(|ui| {
+            ui.label("Scan interval (ms)");
+            ui.add(egui::Slider::new(
+                &mut self.settings.scan_interval_ms,
+                200..=3000,
+            ).step_by(100.0));
+            ui.label("Stable frames");
+            ui.add(egui::Slider::new(
+                &mut self.settings.stable_frames,
+                1..=4,
+            ).step_by(1.0));
+        });
+        if self.watch {
+            ui.label(format!(
+                "Scanner: {} scan(s), last scan {} ms ago, stability {}/{}",
+                self.scan_count,
+                self.last_scan.elapsed().as_millis(),
+                self.candidate_count.min(self.settings.stable_frames.max(1)),
+                self.settings.stable_frames.max(1),
+            ));
+        }
         if ui.button("💾 Save settings").clicked() {
             match config::save(&self.settings) {
                 Ok(()) => self.set_status("Settings saved."),
@@ -741,6 +851,26 @@ fn next_piece_state(current: Option<Piece>) -> Option<Piece> {
     ];
     let index = states.iter().position(|s| *s == current).unwrap_or(0);
     states[(index + 1) % states.len()]
+}
+
+/// Work out whose turn it is in `current` by finding the legal move from
+/// `previous` that produces it. Falls back to `fallback` when the previous
+/// position is unknown or the two positions are not one move apart.
+fn infer_white_to_move(previous: &str, current: &str, fallback: bool) -> bool {
+    if previous.is_empty() {
+        return fallback;
+    }
+    let (Some(prev), Some(cur)) = (Board::from_fen(previous).ok(), Board::from_fen(current).ok())
+    else {
+        return fallback;
+    };
+    match prev.find_move_to(&cur) {
+        Some(mv) => prev
+            .piece_at(mv.from)
+            .map(|piece| piece.color.opposite().is_white())
+            .unwrap_or(fallback),
+        None => fallback,
+    }
 }
 
 /// Convert a UCI principal variation into SAN by walking the moves.

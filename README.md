@@ -1,11 +1,11 @@
-# Conquer — Lichess Window Analyzer
+# Conquer — Chess.com / Lichess Window Analyzer
 
-A small Rust desktop app that watches the **Lichess game window on your
-screen** and tells you the **best move** using **Stockfish 19**.
+A small Rust desktop app that watches a **chess.com (or Lichess) game window
+on your screen** and tells you the **best move** using **Stockfish 19**.
 
-> No Lichess API, no browser extension, no account. Conquer screenshots
-> the Lichess window, detects the board position from the pixels, and asks
-> Stockfish for the best move.
+> No chess.com/Lichess API, no browser extension, no account. Conquer
+> screenshots the game window, detects the board position from the pixels,
+> and asks Stockfish for the best move.
 
 ## Download the .exe
 
@@ -22,11 +22,19 @@ by GitHub Actions). Windows SmartScreen may warn the first time — click
 
 ## How to use
 
-1. Open a Lichess game in Chrome / Edge / Firefox and keep the board visible.
+1. Open a **chess.com** game in Chrome / Edge / Firefox and keep the board
+   visible. (Lichess games work the same way.)
 2. Run `Conquer.exe`.
-3. **Refresh windows** → select the Lichess window → **Capture selected window**.
-4. **Drag a rectangle** on the preview over the 8×8 board. (The calibration
-   sliders do the same thing numerically.)
+3. **Refresh windows** → select the chess.com window → **🎯 Auto-calibrate
+   (chess.com)**. This finds the board automatically on chess.com's flat
+   themes (brown/green/blue/purple). If your theme is textured (wood/marble),
+   use **Capture** and **drag a rectangle** over the 8×8 board instead.
+   (The calibration sliders do the same thing numerically.)
+4. Tick **Real-time scan** — the app captures every 600 ms (adjustable) and
+   only commits a position once it repeats for 2 consecutive frames, so
+   piece-move animations don't produce phantom positions. Whose turn it is
+   is inferred automatically from the move that connects the last position
+   to the new one.
 5. Check the detected board. **Click any square** to fix a wrong piece
    (empty → white → black); amber outlines mark low-confidence guesses.
 6. **Analyse this FEN** — or tick **Watch window** and Conquer re-captures
@@ -39,8 +47,9 @@ shows the best move. You can also type any FEN by hand to analyse it.
 ## How it works
 
 - `src/window.rs` — Win32 `EnumWindows` + `BitBlt`/`GetDIBits` capture of
-  the Lichess window's client area.
-- `src/detect.rs` — splits the calibrated rectangle into 64 squares,
+  the browser window's client area (chess.com tabs are auto-selected).
+- `src/detect.rs` — `autodetect_board_rect` finds the board from flat theme
+  colours; otherwise the calibrated rectangle is split into 64 squares,
   estimates each square's background from its corners, builds a piece
   silhouette mask, and classifies piece colour/type from silhouette
   features. Works with any Lichess theme (brown/green/blue) and the default
@@ -60,7 +69,7 @@ shows the best move. You can also type any FEN by hand to analyse it.
 - Castling rights and en-passant squares cannot be read from pixels, so
   detected FENs use `- -`. Stockfish still analyses the position; the
   castling-rights nuance only matters for castling itself.
-- The Lichess board must not be covered by another window, and the app
+- The game board must not be covered by another window, and the app
   runs on Windows (capture is Win32). FEN analysis works on any platform.
 
 ## Build from source
@@ -78,5 +87,6 @@ and uploads `Conquer-windows-x86_64.zip`.
 
 - Engine: [Stockfish 19](https://github.com/official-stockfish/Stockfish)
   (GPL-3.0).
-- Board detection is designed around Lichess' default (cburnett-style)
-  piece set. This project is not affiliated with Lichess.
+- Board detection is designed around the default chess.com (Neo-style)
+  and Lichess (cburnett-style) piece sets. This project is not affiliated
+  with chess.com or Lichess.

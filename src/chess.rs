@@ -782,6 +782,21 @@ impl Board {
             .find(|m| m.from == wanted.from && m.to == wanted.to && m.promotion == wanted.promotion)
     }
 
+    /// If `after` differs from `self` by exactly one legal move, return it.
+    /// Used by the real-time scanner to infer whose turn it is from two
+    /// consecutive detections. Castling rights, en-passant and counters are
+    /// ignored — only piece placement must match.
+    pub fn find_move_to(&self, after: &Board) -> Option<Move> {
+        for mv in self.legal_moves() {
+            let mut next = self.clone();
+            next.apply(mv);
+            if next.squares == after.squares {
+                return Some(mv);
+            }
+        }
+        None
+    }
+
     /// SAN for a legal move in the current position.
     pub fn move_to_san(&self, mv: Move) -> String {
         let piece = self.piece_at(mv.from).expect("SAN: no piece on from-square");
@@ -960,5 +975,21 @@ mod tests {
         assert!(board.find_move("e2e5").is_none());
         assert!(board.find_move("e7e5").is_none()); // wrong side
         assert!(board.find_move("zzzz").is_none());
+    }
+
+    #[test]
+    fn find_move_to_matches_a_single_legal_move() {
+        let start = Board::starting_position();
+        // 1. e4 (black to move in the resulting FEN, counters differ too)
+        let after = Board::from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+            .unwrap();
+        let mv = start.find_move_to(&after).unwrap();
+        assert_eq!(mv.to_uci(), "e2e4");
+        // Two moves away is not a single legal move.
+        let after2 = Board::from_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2")
+            .unwrap();
+        assert!(start.find_move_to(&after2).is_none());
+        // Identical positions are not a move either.
+        assert!(start.find_move_to(&start).is_none());
     }
 }
