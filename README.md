@@ -22,9 +22,16 @@ by GitHub Actions). Windows SmartScreen may warn the first time — click
 
 ## How to use
 
+> Conquer is a **windowed app, not a command-line program**. Double-click
+> **`Conquer.exe`** (never `stockfish.exe` — that's the chess engine it
+> talks to automatically). A 1080×740 window should open. If you see an
+> empty black console window instead of the app, you're running an old
+> build — grab the latest artifact. If the window never appears, check
+> for a `conquer-error.txt` file next to the exe.
+
 1. Open a **chess.com** game in Chrome / Edge / Firefox and keep the board
    visible. (Lichess games work the same way.)
-2. Run `Conquer.exe`.
+2. Double-click `Conquer.exe`.
 3. **Refresh windows** → select the chess.com window → **🎯 Auto-calibrate
    (chess.com)**. This finds the board automatically on chess.com's flat
    themes (brown/green/blue/purple). If your theme is textured (wood/marble),
