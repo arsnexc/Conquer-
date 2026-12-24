@@ -27,7 +27,14 @@ by GitHub Actions). Windows SmartScreen may warn the first time — click
 > talks to automatically). A 1080×740 window should open. If you see an
 > empty black console window instead of the app, you're running an old
 > build — grab the latest artifact. If the window never appears, check
-> for a `conquer-error.txt` file next to the exe.
+> for a `conquer-error.txt` file next to the exe. If there is also a
+> `conquer-started.txt`, the program started but its window could not be
+> created — send the error text here.
+
+> **Windows SmartScreen blocks unsigned downloads:** if nothing happens at
+> all, right-click `Conquer.exe` → **Properties** → tick **Unblock** → **OK**,
+> then double-click again. (Windows Defender may also quarantine an unsigned
+> exe on first run — check the quarantine list if it still won't start.)
 
 1. Open a **chess.com** game in Chrome / Edge / Firefox and keep the board
    visible. (Lichess games work the same way.)

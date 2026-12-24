@@ -2,14 +2,14 @@
 
 use std::io::Write;
 
-fn error_log_path() -> Option<std::path::PathBuf> {
+fn sidecar_file(name: &str) -> Option<std::path::PathBuf> {
     std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join("conquer-error.txt")))
+        .and_then(|exe| exe.parent().map(|dir| dir.join(name)))
 }
 
 fn log_error(message: &str) {
-    if let Some(path) = error_log_path() {
+    if let Some(path) = sidecar_file("conquer-error.txt") {
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -23,7 +23,6 @@ fn log_error(message: &str) {
 #[cfg(windows)]
 fn show_error_dialog(message: &str) {
     use std::ffi::CString;
-    use winapi::shared::minwindef::UINT;
     use winapi::um::winuser::MessageBoxA;
     if let (Ok(text), Ok(caption)) = (CString::new(message), CString::new("Conquer failed to start")) {
         unsafe {
@@ -44,16 +43,23 @@ fn show_error_dialog(message: &str) {
 
 fn main() {
     // Release builds have no console window (windows_subsystem), so a panic
-    // would otherwise look like "nothing happened". Record it in a file.
+    // would otherwise look like "nothing happened". Record it and show a
+    // dialog, and drop a marker file proving the process actually started.
+    if let Some(path) = sidecar_file("conquer-started.txt") {
+        let _ = std::fs::write(path, format!("Conquer started at {:?}\n", std::time::SystemTime::now()));
+    }
     std::panic::set_hook(Box::new(|info| {
-        log_error(&format!("Conquer panicked: {info}"));
+        let message = format!("Conquer panicked: {info}");
+        log_error(&message);
+        show_error_dialog(&message);
     }));
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1080.0, 740.0])
             .with_min_inner_size([780.0, 580.0])
-            .with_title("Conquer — Chess.com / Lichess Analyzer"),
+            .with_title("Conquer — Chess.com / Lichess Analyzer")
+            .with_active(true),
         ..Default::default()
     };
     if let Err(err) = eframe::run_native(
