@@ -8,16 +8,26 @@ fn sidecar_file(name: &str) -> Option<std::path::PathBuf> {
         .and_then(|exe| exe.parent().map(|dir| dir.join(name)))
 }
 
-fn log_error(message: &str) {
-    if let Some(path) = sidecar_file("conquer-error.txt") {
+/// Append a timestamped stage line to conquer-log.txt, so a silent failure
+/// can be diagnosed from the file alone.
+fn stage(message: &str) {
+    if let Some(path) = sidecar_file("conquer-log.txt") {
         if let Ok(mut file) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(path)
         {
-            let _ = writeln!(file, "{message}");
+            let _ = writeln!(
+                file,
+                "[{:?}] {message}",
+                std::time::SystemTime::now()
+            );
         }
     }
+}
+
+fn log_error(message: &str) {
+    stage(message);
 }
 
 #[cfg(windows)]
@@ -41,34 +51,52 @@ fn show_error_dialog(message: &str) {
     eprintln!("{message}");
 }
 
-fn main() {
-    // Release builds have no console window (windows_subsystem), so a panic
-    // would otherwise look like "nothing happened". Record it and show a
-    // dialog, and drop a marker file proving the process actually started.
-    if let Some(path) = sidecar_file("conquer-started.txt") {
-        let _ = std::fs::write(path, format!("Conquer started at {:?}\n", std::time::SystemTime::now()));
-    }
-    std::panic::set_hook(Box::new(|info| {
-        let message = format!("Conquer panicked: {info}");
-        log_error(&message);
-        show_error_dialog(&message);
-    }));
-
-    let options = eframe::NativeOptions {
+fn build_options() -> eframe::NativeOptions {
+    eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1080.0, 740.0])
             .with_min_inner_size([780.0, 580.0])
             .with_title("Conquer — Chess.com / Lichess Analyzer")
             .with_active(true),
         ..Default::default()
-    };
-    if let Err(err) = eframe::run_native(
-        "Conquer — Chess.com / Lichess Analyzer",
-        options,
-        Box::new(|_cc| Ok(Box::new(conquer::app::ConquerApp::new()))),
-    ) {
-        let message = format!("Conquer failed to start its window: {err}");
+    }
+}
+
+fn main() {
+    stage("main entered");
+    std::panic::set_hook(Box::new(|info| {
+        let message = format!("Conquer panicked: {info}");
         log_error(&message);
         show_error_dialog(&message);
+    }));
+
+    // First attempt: sized, active window. If window creation fails (odd
+    // DPI/monitor setup), retry once with a plain default viewport before
+    // giving up.
+    stage("calling run_native (1080x740, active)");
+    match eframe::run_native(
+        "Conquer — Chess.com / Lichess Analyzer",
+        build_options(),
+        Box::new(|_cc| Ok(Box::new(conquer::app::ConquerApp::new()))),
+    ) {
+        Ok(()) => stage("run_native returned Ok (GUI closed normally)"),
+        Err(first_err) => {
+            stage(&format!("run_native attempt 1 failed: {first_err}"));
+            stage("retrying with default viewport");
+            match eframe::run_native(
+                "Conquer — Chess.com / Lichess Analyzer",
+                eframe::NativeOptions::default(),
+                Box::new(|_cc| Ok(Box::new(conquer::app::ConquerApp::new()))),
+            ) {
+                Ok(()) => stage("run_native attempt 2 returned Ok"),
+                Err(second_err) => {
+                    let message = format!(
+                        "Conquer failed to start its window.\nAttempt 1: {first_err}\nAttempt 2: {second_err}"
+                    );
+                    log_error(&message);
+                    show_error_dialog(&message);
+                }
+            }
+        }
     }
 }
